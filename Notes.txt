@@ -1,0 +1,325 @@
+You are absolutely 100% correct in your understanding!
+
+Authentication (AuthN): "Who are you?"
+
+This is the login process. The user provides a username and password. We verify they are a valid user in our system. This is what we'll do with JWTs.
+
+Authorization (AuthZ): "What are you allowed to do?"
+
+This happens after login. Just because you're a valid user doesn't mean you can do everything. This is where we check your role (like MEMBER or LIBRARIAN) to see if you have permission for a specific action (like deleting a book). Our RolesGuard will handle this.
+
+Your foundation is solid. Let's start building!
+
+Day 1: Project Setup & The Core Foundation
+Today, our goal is to get the project skeleton built. We'll create the app, install our tools, configure the database, and define the "blueprints" for our data (User and Book).
+
+1. Project Setup (Revision)
+First, we create the new NestJS project.
+
+Bash
+
+nest new lms-api
+This command builds the basic "scaffolding" for our app:
+
+src/main.ts: The entry point that starts our server.
+
+src/app.module.ts: The "root" module that holds our application together.
+
+Now, let's install all the tools we'll need for the entire project. This is better than stopping to install new things every day.
+
+Bash
+
+# Navigate into your new project
+cd lms-api
+
+# Install our main dependencies
+npm install @nestjs/typeorm typeorm sqlite3 @nestjs/config @nestjs/jwt @nestjs/passport passport passport-jwt bcrypt @nestjs/websockets @nestjs/microservices
+
+# Install development dependencies (for types)
+npm install -D @types/bcrypt
+Why these packages? (Revision)
+
+@nestjs/typeorm, typeorm, sqlite3: Our database "translator" (ORM) and the simple file-based database.
+
+@nestjs/config: (Best Practice) Manages environment variables (like secret keys) so we don't hardcode them.
+
+@nestjs/jwt, @nestjs/passport, passport-jwt: The complete toolkit for creating and validating JWTs (Authentication).
+
+bcrypt: The tool for securely hashing passwords.
+
+@nestjs/websockets: For our real-time notification feature.
+
+@nestjs/microservices: For splitting our app later.
+
+
+Day 1: Project Setup & The Core Foundation
+Today, our goal is to get the project skeleton built. We'll create the app, install our tools, configure the database, and define the "blueprints" for our data (User and Book).
+
+1. Project Setup (Revision)
+First, we create the new NestJS project.
+
+Bash
+
+nest new lms-api
+This command builds the basic "scaffolding" for our app:
+
+src/main.ts: The entry point that starts our server.
+
+src/app.module.ts: The "root" module that holds our application together.
+
+Now, let's install all the tools we'll need for the entire project. This is better than stopping to install new things every day.
+
+Bash
+
+# Navigate into your new project
+cd lms-api
+
+# Install our main dependencies
+npm install @nestjs/typeorm typeorm sqlite3 @nestjs/config @nestjs/jwt @nestjs/passport passport passport-jwt bcrypt @nestjs/websockets @nestjs/microservices
+
+# Install development dependencies (for types)
+npm install -D @types/bcrypt
+Why these packages? (Revision)
+
+@nestjs/typeorm, typeorm, sqlite3: Our database "translator" (ORM) and the simple file-based database.
+
+@nestjs/config: (Best Practice) Manages environment variables (like secret keys) so we don't hardcode them.
+
+@nestjs/jwt, @nestjs/passport, passport-jwt: The complete toolkit for creating and validating JWTs (Authentication).
+
+bcrypt: The tool for securely hashing passwords.
+
+@nestjs/websockets: For our real-time notification feature.
+
+@nestjs/microservices: For splitting our app later.
+
+2. New Concept: CORS (Cross-Origin Resource Sharing)
+This is our first new topic, and it's a security feature.
+
+What is it?
+CORS is a security mechanism built into your web browser. It's a bouncer at a nightclub.
+
+The Analogy (Easy Way):
+Your Backend (NestJS): This is an exclusive nightclub, running at http://localhost:3000.
+
+Your Frontend (React/Vite): This is a person at home, running on a different "origin" or address, like http://localhost:5173.
+
+The Request: Your frontend tries to make an API request (e.g., fetch('http://localhost:3000/books')).
+
+The Bouncer (Browser): The browser sees the request. It stops and says, "Whoa! You at localhost:5173 are trying to talk to localhost:3000. That's a different 'origin.' This is a security risk!" By default, the browser blocks the request.
+
+Enabling CORS: This is you, the club owner, telling the bouncer, "Hey, that person at localhost:5173 is on the guest list. It's cool, let them in."
+
+Why does it exist?
+To protect you. Imagine you're logged into your bank at mybank.com. Then, you visit a malicious site, evil.com. Without CORS, evil.com could run a script in your browser to send a request to mybank.com to transfer money. The browser would see you're logged in and might just do it! CORS prevents this by blocking the request from the "cross-origin" evil.com.
+
+The Logic & Code (How to Implement):
+We just need to tell our NestJS server to send a special header (Access-Control-Allow-Origin) that tells the browser which origins are on the guest list.
+
+For development, we'll just allow everyone.
+
+Open src/main.ts and add one line:
+
+TypeScript
+
+// src/main.ts
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from './app.module';
+
+async function bootstrap() {
+  const app = await NestFactory.create(AppModule);
+
+  // --- Add this line ---
+  app.enableCors(); // This tells the browser to allow requests from any origin.
+
+  await app.listen(3000);
+}
+bootstrap();
+In a real production app, you would be more specific: app.enableCors({ origin: 'https://my-lms-frontend.com' });
+
+3. Database & Config Setup (Best Practice)
+We will use the @nestjs/config package to connect our database. This is better than hardcoding.
+
+Step 1: Create a .env file in the root of your project. This file holds your secrets.
+
+Ini, TOML
+
+# .env
+# We'll use a simple file-based database
+DATABASE_FILE=lms.sqlite
+Step 2: Update src/app.module.ts to load this config and connect to the database.
+
+TypeScript
+
+// src/app.module.ts
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config'; // 1. Import
+import { TypeOrmModule } from '@nestjs/typeorm'; // 2. Import
+
+@Module({
+  imports: [
+    // 3. Load the .env file
+    ConfigModule.forRoot({
+      isGlobal: true, // Makes the config available everywhere
+    }),
+
+    // 4. Set up the database connection
+    TypeOrmModule.forRootAsync({
+      imports: [ConfigModule], // We need config to be ready first
+      inject: [ConfigService],  // Inject the ConfigService
+      useFactory: (configService: ConfigService) => ({
+        type: 'sqlite',
+        database: configService.get<string>('DATABASE_FILE'), // Get name from .env
+        entities: [__dirname + '/**/*.entity{.ts,.js}'], // Find our entities
+        synchronize: true, // Auto-create tables (dev only!)
+      }),
+    }),
+  ],
+  controllers: [],
+  providers: [],
+})
+export class AppModule {}
+useFactory is just a "smart" way of saying: "Wait until the ConfigModule is loaded, then run this function to build the database options."
+
+4. Create Core Modules (Revision)
+A Module is a filing cabinet for a feature. It bundles all the related parts (Controllers, Services) together.
+
+Bash
+
+# Create a module for Users
+nest g module users
+
+# Create a module for Books
+nest g module books
+
+# Create a module for Authentication
+nest g module auth
+Now, import these new modules into src/app.module.ts so the main app knows about them.
+
+TypeScript
+
+// src/app.module.ts
+// ... other imports
+import { UsersModule } from './users/users.module';
+import { BooksModule } from './books/books.module';
+import { AuthModule } from './auth/auth.module';
+
+@Module({
+  imports: [
+    // ... ConfigModule and TypeOrmModule
+    UsersModule,  // <-- Add this
+    BooksModule,  // <-- Add this
+    AuthModule,   // <-- Add this
+  ],
+  //...
+})
+export class AppModule {}
+5. Define Entities (Database Blueprints)
+An Entity is a class that maps directly to a database table. It's the blueprint.
+
+Step 1: Role Enum Let's create an enum to define our user roles. This is safer than using plain strings. Create a new file: src/users/enums/roles.enum.ts
+
+TypeScript
+
+// src/users/enums/roles.enum.ts
+export enum UserRole {
+  MEMBER = 'member',
+  LIBRARIAN = 'librarian',
+}
+Step 2: User Entity Create a new file: src/users/entities/user.entity.ts
+
+TypeScript
+
+// src/users/entities/user.entity.ts
+import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import { UserRole } from '../enums/roles.enum';
+
+@Entity() // This decorator tells TypeORM this class is a table
+export class User {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Column({ unique: true }) // No two users can have the same username
+  username: string;
+
+  @Column() // We will store the HASHED password here
+  password_hash: string;
+
+  @Column({
+    type: 'simple-enum',
+    enum: UserRole,
+    default: UserRole.MEMBER, // New users are 'member' by default
+  })
+  role: UserRole;
+
+  @Column({ nullable: true }) // This will store our Refresh Token (for Day 3)
+  hashedRefreshToken?: string;
+}
+Step 3: Book Entity Create a new file: src/books/entities/book.entity.ts
+
+TypeScript
+
+// src/books/entities/book.entity.ts
+import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
+
+@Entity()
+export class Book {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Column()
+  title: string;
+
+  @Column()
+  author: string;
+
+  @Column({ unique: true })
+  isbn: string; // International Standard Book Number
+
+  @Column({ type: 'int', default: 1 })
+  copiesAvailable: number;
+}
+Step 4: Register Entities with their Modules We must tell UsersModule and BooksModule about their entities.
+
+Open src/users/users.module.ts:
+
+TypeScript
+
+// src/users/users.module.ts
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { User } from './entities/user.entity';
+
+@Module({
+  imports: [TypeOrmModule.forFeature([User])], // Make the User repository available in this module
+})
+export class UsersModule {}
+Open src/books/books.module.ts:
+
+TypeScript
+
+// src/books/books.module.ts
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { Book } from './entities/book.entity';
+
+@Module({
+  imports: [TypeOrmModule.forFeature([Book])], // Make the Book repository available in this module
+})
+export class BooksModule {}
+TypeOrmModule.forFeature() just means: "Create the toolbox (the Repository) for this entity and make it available for injection only within this module."
+
+Day 1 Complete!
+We have successfully:
+
+Created our project.
+
+Installed all dependencies.
+
+Enabled CORS so our frontend can talk to us.
+
+Set up a professional, config-based connection to our SQLite database.
+
+Defined the database blueprints for Users (with roles) and Books.
+
+The app is now fully configured and ready for us to build the logic.
