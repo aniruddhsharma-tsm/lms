@@ -1,5 +1,6 @@
 import { title } from "process";
-import { Column,Entity,PrimaryGeneratedColumn } from "typeorm";
+import { Column,Entity,OneToMany,PrimaryGeneratedColumn } from "typeorm";
+import { Borrow } from '../../borrow/entities/borrow.entity'; // 2. Import Borrow
 
 @Entity()
 export class Book{
@@ -17,6 +18,10 @@ export class Book{
 
     @Column({type:'int', default:1})
     copiesAvailable:number;
+
+    // 3. Add the relationship
+  @OneToMany(() => Borrow, (borrow) => borrow.book)
+  borrows: Borrow[]; // A book can be on an array of borrow records
 
 }
 
